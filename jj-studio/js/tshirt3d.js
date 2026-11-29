@@ -10,7 +10,7 @@ const TEX_W = 2048;
 const PRICE = 350;                    // sample base price
 const SIZE_EXTRA = { '2XL': 30 };     // sample extra for bigger sizes
 
-const SIZES = [                        // flat chest width / length in cm (oversized fit) + model scale
+const SIZES = [
   { k: 'XS',  chest: 56, len: 66, s: 0.92 },
   { k: 'S',   chest: 58.5, len: 68, s: 0.96 },
   { k: 'M',   chest: 61, len: 70, s: 1.00 },
@@ -19,7 +19,6 @@ const SIZES = [                        // flat chest width / length in cm (overs
   { k: '2XL', chest: 70, len: 76, s: 1.12 }
 ];
 
-/* White is the default (first in the list) */
 const SHIRTS = [
   ['White', '#ebebe8'], ['Blue Gray', '#9aadac'], ['Black', '#222326'], ['Navy', '#1f2b4d'],
   ['Royal Blue', '#2f5fc4'], ['Red', '#c8283a'], ['Forest Green', '#2f6b4a'], ['Pink', '#f0a7bf'],
@@ -44,7 +43,6 @@ const FONTS = [
 ];
 const fontStr = (F, s) => `${F.st} ${F.w} ${s}px "${F.f}", ${F.fb}`;
 
-/* One colour = solid. Two or more = gradient. */
 const PALETTE = [
   { n: 'White', c: ['#ffffff'] }, { n: 'Black', c: ['#1a1a1a'] }, { n: 'Silver', c: ['#b8bcc4'] },
   { n: 'Red', c: ['#d92332'] }, { n: 'Orange', c: ['#ff7a1a'] }, { n: 'Yellow', c: ['#ffd36a'] },
@@ -68,14 +66,14 @@ const $ = s => document.querySelector(s);
 const viewport = $('#viewport');
 const { lerp, clamp } = THREE.MathUtils;
 const sst = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const spow = (c, p) => Math.sign(c) * Math.pow(Math.abs(c), p);
 const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const easeOut = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
 
 function rng(seed) {
   return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-function shade(hex, amt) {                 // amt > 0 lighten, < 0 darken
+function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = n >> 8 & 255, b = n & 255;
   const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
   r = Math.round((t - r) * p + r); g = Math.round((t - g) * p + g); b = Math.round((t - b) * p + b);
@@ -117,15 +115,14 @@ function snowflake(ctx, x, y, r, col) {
 }
 
 /* =====================================================================
-   3. THEME ARTWORK  (all drawn in code, so no image files are needed)
-   Each function draws around (0,0), roughly 560 x 560 units.
+   3. THEME ARTWORK
    ===================================================================== */
 function artXmas(ctx, C) {
   const [tree, orn, gold, trunk, snow] = C;
   [[-290, -170, 34], [270, -200, 40], [-300, 60, 28], [300, 40, 32], [-250, 240, 26], [260, 250, 30], [-120, -300, 24], [130, -310, 28]]
     .forEach(([x, y, r]) => snowflake(ctx, x, y, r, snow));
   ctx.fillStyle = trunk; rr(ctx, -38, 150, 76, 70, 8); ctx.fill();
-  const tiers = [[-90, 150, 440], [-170, 30, 330], [-240, -90, 230]];   // apex y, base y, width
+  const tiers = [[-90, 150, 440], [-170, 30, 330], [-240, -90, 230]];
   tiers.forEach(([ay, by, w]) => {
     const g = ctx.createLinearGradient(0, ay, 0, by);
     g.addColorStop(0, shade(tree, .22)); g.addColorStop(1, shade(tree, -.18));
@@ -320,80 +317,100 @@ const state = {
   theme: 'xmas', scheme: 0, art: true,
   l1: '', l2: '', font: 0, fill: 0, outline: 'dark', caps: false,
   scale: 0.9, tsize: 1, tx: 0, ty: 0,
-  shirt: 0, size: 'M',                 // shirt: 0 = White (default)
+  shirt: 0, size: 'M',
   edited: { text: false, font: false, color: false }
 };
 
 /* =====================================================================
-   5. RENDERER, SCENE, LIGHTS  (dark studio, floating shirt)
+   5. RENDERER, SCENE, LIGHTS  (dark studio, floating shirt, soft floor shadow)
    ===================================================================== */
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setClearColor(0x000000, 0);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
+renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.03).texture;
 
-const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 80);
+const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 80);
 
-/* studio set-up: soft key from the upper left, weak fill, back rim, so the folds read clearly */
-const key = new THREE.DirectionalLight(0xfff8f0, 1.75); key.position.set(-6, 10, 8); key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005; key.shadow.normalBias = 0.07; key.shadow.radius = 8;
+/* three-point studio rig: big soft key, cool fill, hard rim for edge definition, top kicker */
+const key = new THREE.DirectionalLight(0xfff6ea, 2.1); key.position.set(-6.5, 10, 8.5); key.castShadow = true;
+key.shadow.mapSize.set(4096, 4096); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.06; key.shadow.radius = 9;
 Object.assign(key.shadow.camera, { left: -9, right: 9, top: 9, bottom: -3, near: 1, far: 30 }); scene.add(key);
-const fill = new THREE.DirectionalLight(0xdfe6ff, 0.45); fill.position.set(9, 3, 6); scene.add(fill);
-const rim = new THREE.DirectionalLight(0xffffff, 0.7); rim.position.set(3, 7, -9); scene.add(rim);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3c3f, 0.45));
+const fill = new THREE.DirectionalLight(0xd5e0ff, 0.5); fill.position.set(9, 3, 6); scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 1.1); rim.position.set(3, 6, -9); scene.add(rim);
+const kicker = new THREE.DirectionalLight(0xffeedd, 0.45); kicker.position.set(0, 12, 2); scene.add(kicker);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x2c2e31, 0.5));
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.enablePan = false;
 controls.minDistance = 5; controls.maxDistance = 34;
 controls.minPolarAngle = 0.35; controls.maxPolarAngle = Math.PI * 0.68;
 controls.autoRotateSpeed = 2;
 
+/* soft ground glow + contact shadow under the floating shirt */
+const floorTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 8, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(0,0,0,.75)'); gr.addColorStop(.45, 'rgba(0,0,0,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+})();
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(10, 5),
+  new THREE.MeshBasicMaterial({ map: floorTex, transparent: true, opacity: 0.6, depthWrite: false })
+);
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.55, 0); scene.add(floor);
+
 /* =====================================================================
-   6. FABRIC TEXTURE  (fine heathered cotton jersey)
+   6. FABRIC TEXTURES  (real knit V-stitch normal map + heathered colour)
    ===================================================================== */
-function jerseyTexture() {
-  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-  const g = c.getContext('2d'), img = g.createImageData(S, S), R = rng(7);
+function knitNormalTexture() {
+  const S = 512, P = 8, R = rng(7), h = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    const rib = Math.sin(x / 4 * Math.PI * 2) * 26, loop = Math.sin((y + Math.abs(x % 4 - 2)) / 4 * Math.PI * 2) * 14;
-    const v = 128 + rib + loop + (R() - .5) * 70, i = (y * S + x) * 4;
-    img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
+    const u = (x % P) / P, w = (y % P) / P, phase = w + 0.6 * Math.abs(u - 0.5);
+    h[y * S + x] = Math.sin(Math.PI * u) * (0.6 + 0.4 * Math.cos(Math.PI * 2 * phase)) + (R() - .5) * 0.18;
+  }
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const g = c.getContext('2d'), img = g.createImageData(S, S), k = 2.6;
+  const H = (x, y) => h[((y + S) % S) * S + ((x + S) % S)];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let nx = -(H(x + 1, y) - H(x - 1, y)) * k, ny = (H(x, y + 1) - H(x, y - 1)) * k, nz = 1;
+    const l = Math.hypot(nx, ny, nz), i = (y * S + x) * 4;
+    img.data[i] = (nx / l * .5 + .5) * 255; img.data[i + 1] = (ny / l * .5 + .5) * 255; img.data[i + 2] = (nz / l * .5 + .5) * 255; img.data[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; t.repeat.set(1.6, 1.6); return t;
 }
 function heatherTexture() {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d'), img = g.createImageData(S, S), R = rng(19);
-  for (let i = 0; i < S * S; i++) { const v = 249 + (R() - .5) * 12; img.data.set([v, v, v, 255], i * 4); }
+  for (let i = 0; i < S * S; i++) { const v = 247 + (R() - .5) * 16; img.data.set([v, v, v, 255], i * 4); }
   g.putImageData(img, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
 }
-const knit = jerseyTexture(), heather = heatherTexture();
+const knitN = knitNormalTexture(), heather = heatherTexture();
 
 const cloth = extra => new THREE.MeshPhysicalMaterial(Object.assign({
-  color: SHIRTS[0][1], roughness: 0.9, metalness: 0, sheen: 0.35, sheenRoughness: 0.8,
-  sheenColor: new THREE.Color(0xffffff), envMapIntensity: 0.35, side: THREE.DoubleSide
+  color: SHIRTS[0][1], roughness: 0.94, metalness: 0, sheen: 0.85, sheenRoughness: 0.5,
+  sheenColor: new THREE.Color(0xffffff), envMapIntensity: 0.4, side: THREE.DoubleSide
 }, extra));
-const fabric = cloth({ map: heather, bumpMap: knit, bumpScale: 0.55, vertexColors: true });
-const collarMat = cloth({ bumpMap: knit, bumpScale: 0.4, vertexColors: true });
-const stitchMat = cloth({});
+const fabric = cloth({ map: heather, normalMap: knitN, normalScale: new THREE.Vector2(0.6, 0.6), vertexColors: true });
+const collarMat = cloth({ normalMap: knitN, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true });
+const stitchMat = cloth({ normalMap: knitN, normalScale: new THREE.Vector2(0.5, 0.5) });
+const threadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0 });
 
 /* =====================================================================
-   7. SHIRT GEOMETRY  (one seamless garment: front and back panels cut from a
-      traced pattern, puffed to body depth, with sewn seams, hems and drape folds)
+   7. SHIRT GEOMETRY
    ===================================================================== */
-/* right half of the pattern, traced from the reference photo (pixels: x from centre, y down) */
 const px = (x, y) => [x * 0.31, (268 - y) * 0.31];
-const SIDE = [[29, 32], [40, 35], [54, 39], [66, 44], [75, 53], [85, 66], [97, 83], [111, 102], [127, 122], [138, 133]];   // shoulder + top of sleeve
+const SIDE = [[29, 32], [40, 35], [54, 39], [66, 44], [75, 53], [85, 66], [97, 83], [111, 102], [127, 122], [138, 133]];
 const CUFF = [[138, 133], [128, 140], [114, 148], [101, 154]];
 const UNDER = [[101, 154], [90, 145], [78, 133], [69, 124], [65, 121], [63.5, 130], [62.5, 150], [61.5, 175], [61.5, 200], [62.5, 225], [64, 248], [64.5, 264]];
 const HEM = [[64.5, 264], [44, 267], [22, 268], [0, 268.5]];
@@ -413,14 +430,12 @@ function segDist(x, y, line) {
   return best;
 }
 const gauss = v => Math.exp(-v * v);
-/* a soft crease running from a to b: height h (cm), width w (cm), fading at both ends */
 function crease(x, y, [ax, ay], [bx, by], w, h) {
   const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), t = ((x - ax) * dx + (y - ay) * dy) / (L * L);
   if (t <= 0 || t >= 1) return 0;
   const d = ((x - ax) * dy - (y - ay) * dx) / L + 0.5 * Math.sin(t * 5 + ax);
-  return h * Math.pow(Math.sin(Math.PI * t), 1.3) * (gauss(d / w) - 0.45 * gauss((d - 1.7 * w) / w) );
+  return h * Math.pow(Math.sin(Math.PI * t), 1.3) * (gauss(d / w) - 0.45 * gauss((d - 1.7 * w) / w));
 }
-/* [from, to, width, height]  in reference-photo pixels / cm */
 const mkF = list => list.map(([a, b, c, d, w, h]) => [px(a, b), px(c, d), w, h]);
 const FOLDS_F = mkF([
   [64, 122, 28, 168, 1.5, .62], [63, 134, 36, 205, 2.0, .42], [-64, 122, -22, 160, 1.6, .55], [-63, 140, -40, 215, 1.9, .45],
@@ -434,9 +449,9 @@ const FOLDS_B = mkF([
   [74, 108, 112, 133, 1.0, .35], [-74, 108, -112, 133, 1.0, .35]
 ]);
 const foldH = (x, y, front) => (front ? FOLDS_F : FOLDS_B).reduce((s, f) => s + crease(x, y, ...f), 0)
-  + 0.07 * Math.sin(x * 0.55 + y * 0.21 + (front ? 0 : 2)) * Math.sin(y * 0.17 - x * 0.12);
+  + 0.07 * Math.sin(x * 0.55 + y * 0.21 + (front ? 0 : 2)) * Math.sin(y * 0.17 - x * 0.12)
+  + 0.025 * Math.sin(x * 1.7 + y * 0.9) * Math.sin(y * 1.3 - x * 0.6);   // fine micro-wrinkles
 
-/* seam and stitch lines pressed into the cloth: positive = darkness */
 const armSeam = spline([[63, 41], [67, 62], [68, 90], [65, 121]], 40);
 const lift = (line, d, dir) => line.map(([x, y], i) => {
   const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -451,11 +466,10 @@ const STITCH = [
 ];
 const seamAt = (ax, y) => STITCH.reduce((m, s) => Math.max(m, s.k * gauss(segDist(ax, y, s.line) / s.w)), 0);
 
-/* build the flat grid for the right half + left half, then puff it */
 function buildBody() {
   const outline = [...side, ...cuffL.slice(1), ...under.slice(1), ...hemL.slice(1)];
-  const closed = [side, under];                    // sewn edges: front meets back
-  const STEP = 0.27, XM = 44, YM = 78;
+  const closed = [side, under];
+  const STEP = 0.22, XM = 44, YM = 78;
   const mesh = new THREE.Group();
 
   for (const front of [true, false]) {
@@ -477,7 +491,6 @@ function buildBody() {
       const a = vid(i, j), b = vid(i + 1, j), c = vid(i + 1, j + 1), d = vid(i, j + 1);
       tris.push([a, b, c], [a, c, d]);
     }
-    /* snap the jagged grid border exactly onto the pattern outline */
     const edges = new Map();
     for (const t of tris) for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3], key = a < b ? a + '_' + b : b + '_' + a; edges.set(key, (edges.get(key) || 0) + 1); }
     const border = new Set();
@@ -493,10 +506,9 @@ function buildBody() {
     }
     const nb = V.map(() => new Set());
     for (const [a, b, c] of tris) { nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
-    for (let it = 0; it < 8; it++) V.forEach((v, i) => {   // even out the mesh next to the outline
+    for (let it = 0; it < 8; it++) V.forEach((v, i) => {
       if (v.edge) return; let x = 0, y = 0; nb[i].forEach(n => { x += V[n].x; y += V[n].y; }); v.x = x / nb[i].size; v.y = y / nb[i].size;
     });
-    /* depth: round cross-section that closes at the sewn edges and stays open at neck, cuffs and hem */
     for (const v of V) {
       const ax = Math.abs(v.x), d = Math.min(...closed.map(l => segDist(ax, v.y, l)));
       const arm = sst((ax - 15) / 11);
@@ -504,7 +516,7 @@ function buildBody() {
       const t = clamp(d / R, 0, 1);
       v.d = d; v.fix = d < 0.04; v.z = v.fix ? 0 : T * Math.pow(1 - (1 - t) * (1 - t), 0.8);
     }
-    for (let it = 0; it < 40; it++) {               // relax the cloth so there are no hard ridges
+    for (let it = 0; it < 40; it++) {
       const z = V.map((v, i) => { if (v.fix || v.edge || v.d < 0.3) return v.z; let s = 0; nb[i].forEach(n => s += V[n].z); return s / nb[i].size; });
       V.forEach((v, i) => v.z = z[i]);
     }
@@ -514,9 +526,10 @@ function buildBody() {
       const z = v.fix ? 0 : Math.max(0.06, v.z + f * 1.12 - seam * 0.13);
       v.out = z;
       pos.push(v.x, v.y, sg * z); uv.push(v.x / 9, v.y / 9);
-      let s = 1 - 0.075 * seam + 0.07 * clamp(f, -.6, .5);
-      s *= 1 - 0.13 * gauss(Math.hypot(ax - 20, v.y - 45) / 4.5);     // soft shadow in the armpit
-      s = clamp(s, .72, 1); col.push(s, s, s);
+      let s = 1 - 0.085 * seam + 0.09 * clamp(f, -.6, .5);
+      s *= 1 - 0.14 * gauss(Math.hypot(ax - 20, v.y - 45) / 4.5);
+      s *= 1 - 0.1 * (1 - sst(v.d / 5)) * (v.fix ? 0 : 0.6);            // gentle edge occlusion along the seams
+      s = clamp(s, .68, 1); col.push(s, s, s);
     }
     const idx = []; for (const [a, b, c] of tris) front ? idx.push(a, b, c) : idx.push(a, c, b);
     const g = new THREE.BufferGeometry();
@@ -524,11 +537,10 @@ function buildBody() {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx); g.computeVertexNormals();
-    const n = g.attributes.normal;                  // matching normals along the seams: no visible join
+    const n = g.attributes.normal;
     V.forEach((v, i) => { if (v.fix) { const l = Math.hypot(n.getX(i), n.getY(i)) || 1; n.setXYZ(i, n.getX(i) / l, n.getY(i) / l, 0); } });
     mesh.add(new THREE.Mesh(g, fabric));
 
-    /* height lookup so the collar and print follow the surface exactly */
     const at = (x, y) => {
       const fi = (x + XM) / STEP, fj = (y + 2) / STEP, i = Math.floor(fi), j = Math.floor(fj);
       let s = 0, w = 0;
@@ -543,9 +555,8 @@ function buildBody() {
   return mesh;
 }
 
-/* ribbed crew-neck band: a flat strip lying on the cloth, with real 1x1 ribs */
 function buildCollar(Z) {
-  const N = 640, NP = 14, W = 1.75, pos = [], uv = [], col = [], idx = [], line = [];
+  const N = 720, NP = 16, W = 1.75, pos = [], uv = [], col = [], idx = [], line = [];
   for (let i = 0; i <= N; i++) {
     const a = i / N * Math.PI * 2, front = Math.sin(a) >= 0, x = NW * Math.cos(a), y = neckY(x, front);
     const z = (front ? 1 : -1) * ((front ? Z.front : Z.back)(x, y));
@@ -555,15 +566,15 @@ function buildCollar(Z) {
     const front = Math.sin(i / N * Math.PI * 2) >= 0, p = line[i];
     const eps = NW * 0.012, x = clamp(p.x, -NW + eps, NW - eps);
     const slope = (neckY(x + eps, front) - neckY(x - eps, front)) / (2 * eps);
-    const l = Math.hypot(slope, 1), ox = slope / l, oy = -1 / l;       // points down, away from the neck hole
+    const l = Math.hypot(slope, 1), ox = slope / l, oy = -1 / l;
     const rib = Math.pow(Math.abs(Math.sin(i / N * Math.PI * 118)), 0.5);
     for (let j = 0; j <= NP; j++) {
       const t = j / NP, qx = p.x + ox * W * t, qy = p.y + oy * W * t + 0.12;
       const zs = (front ? Z.front : Z.back)(qx, qy - 0.12);
-      const bulge = 0.16 + 0.3 * Math.pow(Math.sin(Math.PI * clamp(t * 0.9 + 0.05, 0, 1)), 0.45) + 0.1 * rib;
+      const bulge = 0.18 + 0.34 * Math.pow(Math.sin(Math.PI * clamp(t * 0.9 + 0.05, 0, 1)), 0.45) + 0.12 * rib;
       const z = lerp(Math.abs(p.z), zs, sst(t * 2.5)) + bulge;
       pos.push(qx, qy, (front ? 1 : -1) * z); uv.push(i / 20, t / 4);
-      const s = (0.84 + 0.13 * rib) * (j === NP ? 0.78 : 1); col.push(s, s, s);
+      const s = (0.84 + 0.13 * rib) * (j === NP ? 0.76 : 1); col.push(s, s, s);
     }
   }
   for (let i = 0; i < N; i++) for (let j = 0; j < NP; j++) {
@@ -577,23 +588,69 @@ function buildCollar(Z) {
   return new THREE.Mesh(g, collarMat);
 }
 
-let layer = null;          // the print canvas on the chest
+/* rolled hem + sleeve cuff edges: a thin tube gives the open edges real thickness */
+function edgeTube(seq, Z, r) {
+  const front = seq.map(([x, y]) => V3(x, y, Z.front(x, y) + 0.05));
+  const back = seq.slice().reverse().map(([x, y]) => V3(x, y, -(Z.back(x, y) + 0.05)));
+  const curve = new THREE.CatmullRomCurve3([...front, ...back], true, 'centripetal');
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, 360, r, 8, true), stitchMat);
+}
+function buildEdges(Z) {
+  const g = new THREE.Group();
+  const hemSeq = [...hemL.map(([x, y]) => [-x, y]), ...hemL.slice().reverse().slice(1)];
+  g.add(edgeTube(hemSeq, Z, 0.16));
+  g.add(edgeTube(cuffL.slice(), Z, 0.13));
+  g.add(edgeTube(cuffL.map(([x, y]) => [-x, y]), Z, 0.13));
+  return g;
+}
+
+/* double-needle topstitching: tiny thread dashes lying on the cloth along hem and cuffs */
+function resample(line, step) {
+  const out = []; let acc = 0, next = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1], [bx, by] = line[i], len = Math.hypot(bx - ax, by - ay);
+    while (next <= acc + len && len > 0) { const t = (next - acc) / len; out.push([lerp(ax, bx, t), lerp(ay, by, t)]); next += step; }
+    acc += len;
+  }
+  return out;
+}
+function buildStitches(Z) {
+  const mats = [], X = V3(1, 0, 0), q = new THREE.Quaternion(), s1 = V3(1, 1, 1);
+  const lines = STITCH.slice(0, 4).map(s => s.line);
+  for (const ln of lines) {
+    const pts = resample(ln, 0.36);
+    for (const m of [1, -1]) for (const sg of [1, -1]) {
+      const P = pts.map(([x, y]) => { const px_ = m * x, zz = (sg > 0 ? Z.front : Z.back)(px_, y) + 0.045; return V3(px_, y, sg * zz); });
+      for (let i = 0; i < P.length - 1; i++) {
+        const t = P[i + 1].clone().sub(P[i]); if (t.lengthSq() < 1e-6) continue;
+        t.normalize(); q.setFromUnitVectors(X, t);
+        mats.push(new THREE.Matrix4().compose(P[i], q.clone(), s1));
+      }
+    }
+  }
+  const geo = new THREE.CapsuleGeometry(0.04, 0.2, 3, 6); geo.rotateZ(Math.PI / 2);
+  const im = new THREE.InstancedMesh(geo, threadMat, mats.length);
+  mats.forEach((m, i) => im.setMatrixAt(i, m)); im.instanceMatrix.needsUpdate = true;
+  return im;
+}
+
+let layer = null;
 let shirt = null;
 
 function buildShirt() {
   const g = new THREE.Group(), body = buildBody(), Z = body.userData;
-  g.add(body, buildCollar(Z));
+  g.add(body, buildCollar(Z), buildEdges(Z), buildStitches(Z));
 
-  // printed artwork, curved to follow the chest (and the drape folds)
   const canvas = document.createElement('canvas');
   canvas.width = TEX_W; canvas.height = Math.round(TEX_W * PR.h / PR.w);
   const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  const pbump = knit.clone(); pbump.needsUpdate = true; pbump.repeat.set(PR.w / 9, PR.h / 9);
-  const printMat = new THREE.MeshStandardMaterial({
-    map: tex, transparent: true, roughness: 0.88, metalness: 0, bumpMap: pbump, bumpScale: 0.4, envMapIntensity: 0.35,
+  const pn = knitN.clone(); pn.needsUpdate = true; pn.repeat.set(PR.w / 9 * 1.6, PR.h / 9 * 1.6);
+  const printMat = new THREE.MeshPhysicalMaterial({
+    map: tex, transparent: true, roughness: 0.82, metalness: 0, normalMap: pn, normalScale: new THREE.Vector2(0.45, 0.45),
+    sheen: 0.4, sheenRoughness: 0.6, envMapIntensity: 0.4,
     polygonOffset: true, polygonOffsetFactor: -2
   });
-  const pg = new THREE.PlaneGeometry(PR.w, PR.h, 110, 120), pp = pg.attributes.position;
+  const pg = new THREE.PlaneGeometry(PR.w, PR.h, 130, 140), pp = pg.attributes.position;
   for (let i = 0; i < pp.count; i++) {
     const x = pp.getX(i), y = PR.cy + pp.getY(i);
     pp.setXYZ(i, x, y, Z.front(x, y) + 0.14);
@@ -602,7 +659,7 @@ function buildShirt() {
   const plane = new THREE.Mesh(pg, printMat); g.add(plane);
   layer = { canvas, ctx: canvas.getContext('2d'), tex };
 
-  g.traverse(o => { if (o.isMesh) { o.castShadow = o !== plane; o.receiveShadow = false; } });
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o !== plane; o.receiveShadow = o !== plane; } });
   return g;
 }
 
@@ -617,8 +674,9 @@ function applySize() {
 function setShirtColor() {
   const hex = SHIRTS[state.shirt][1];
   fabric.color.set(hex); collarMat.color.set(hex); stitchMat.color.set(hex);
-  const dark = new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }).l < 0.25;
-  fabric.sheenColor.set(dark ? 0x59606b : 0xffffff); collarMat.sheenColor.copy(fabric.sheenColor);
+  const hsl = new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }), dark = hsl.l < 0.25;
+  fabric.sheenColor.set(dark ? 0x59606b : 0xffffff); collarMat.sheenColor.copy(fabric.sheenColor); stitchMat.sheenColor.copy(fabric.sheenColor);
+  threadMat.color.set(hex).offsetHSL(0, 0, dark ? 0.1 : -0.08);
 }
 
 /* =====================================================================
@@ -742,7 +800,6 @@ $('#resetDesign').onclick = () => {
   applyTheme(state.theme);
 };
 
-/* viewport buttons */
 let camTween = null, userMoved = false;
 const frontCam = new THREE.Vector3();
 $('#spin').onclick = e => { controls.autoRotate = !controls.autoRotate; e.currentTarget.classList.toggle('on', controls.autoRotate); e.currentTarget.setAttribute('aria-pressed', controls.autoRotate); };
@@ -760,13 +817,15 @@ function toJPEG(src, maxW, q, bg) {
   g.drawImage(src, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q);
 }
 function snapshot() {
-  const keep = camera.position.clone();
+  const keep = camera.position.clone(), kr = shirt.rotation.y, kp = shirt.position.y, kf = floor.scale.x;
+  shirt.rotation.y = 0; shirt.position.y = 0; floor.scale.setScalar(1);
   camera.position.copy(frontCam); controls.update(); renderer.render(scene, camera);
   const r = renderer.domElement, side = Math.min(r.width, r.height), c = document.createElement('canvas'); c.width = c.height = 360;
   const g = c.getContext('2d'), bg = g.createRadialGradient(180, 160, 20, 180, 180, 260);
   bg.addColorStop(0, '#5f6263'); bg.addColorStop(1, '#161717'); g.fillStyle = bg; g.fillRect(0, 0, 360, 360);
   g.drawImage(r, (r.width - side) / 2, (r.height - side) / 2, side, side, 0, 0, 360, 360);
   camera.position.copy(keep); controls.update();
+  shirt.rotation.y = kr; shirt.position.y = kp; floor.scale.setScalar(kf);
   return c.toDataURL('image/jpeg', 0.85);
 }
 $('#add').onclick = () => {
@@ -784,7 +843,7 @@ $('#add').onclick = () => {
 };
 
 /* =====================================================================
-   11. LOOP
+   11. LOOP  (intro spin-in, gentle float + sway, breathing floor shadow)
    ===================================================================== */
 function frameCamera() {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), h = 7.6, w = 10.8;
@@ -799,7 +858,14 @@ function resize() {
 }
 new ResizeObserver(resize).observe(viewport); resize();
 
+const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime(), intro = easeOut(t / 1.8);
+  const calm = userMoved || controls.autoRotate ? 0 : 1;
+  const bob = Math.sin(t * 0.9) * 0.03 * intro;
+  shirt.position.y = bob;
+  shirt.rotation.y = (1 - intro) * -1.1 + Math.sin(t * 0.45) * 0.05 * calm * intro;
+  floor.scale.setScalar(1 - bob * 2.2); floor.material.opacity = 0.6 * intro;
   if (camTween) { camera.position.lerp(camTween, 0.09); if (camera.position.distanceTo(camTween) < 0.02) camTween = null; }
   controls.update(); renderer.render(scene, camera);
 });
